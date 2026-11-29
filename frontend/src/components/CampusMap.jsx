@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './CampusMap.css';
 import * as api from '../api.js';
+import { roomMatches } from '../roomSearch.js';
 import Pill from './Pill.jsx';
 import Feature from './Feature.jsx';
 
@@ -68,11 +69,10 @@ export default function CampusMap({ rooms, onView, onBook, getBuildings = loadBu
 
   // ---- search suggestions: buildings first, then rooms ----
   const suggestions = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return [];
-    const bs = buildings.filter(b => b.name.toLowerCase().includes(t)).slice(0, 5)
+    if (!q.trim()) return [];
+    const bs = buildings.filter(b => roomMatches(q, b.name)).slice(0, 5)
       .map(b => ({ key: `b:${b.name}`, kind: "building", label: b.name, sub: `${b.rooms.length} room${b.rooms.length === 1 ? "" : "s"}`, building: b }));
-    const rs = buildings.flatMap(b => b.rooms.filter(r => r.name.toLowerCase().includes(t)).map(r => ({ r, b }))).slice(0, 6)
+    const rs = buildings.flatMap(b => b.rooms.filter(r => roomMatches(q, r.name, b.name)).map(r => ({ r, b }))).slice(0, 6)
       .map(({ r, b }) => ({ key: `r:${r.id}`, kind: "room", label: r.name, sub: b.name, building: b, room: r }));
     return [...bs, ...rs];
   }, [q, buildings]);

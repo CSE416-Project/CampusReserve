@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { SB_ENGAGED_URL } from '../data/mock.js';
+import { roomMatches } from '../roomSearch.js';
 import Pill from '../components/Pill.jsx';
 import RequestDetails from '../components/RequestDetails.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
@@ -23,7 +24,7 @@ export default function MyRequests({ requests, showOrg = false, clubs = [], onCa
   const filtered = useMemo(()=>requests.filter(r=>{
     if (status!=="All" && r.status!==status) return false;
     if (building!=="All buildings" && r.room.building!==building) return false;
-    if (q && !r.room.name.toLowerCase().includes(q.toLowerCase())) return false;
+    if (!roomMatches(q, r.room.name, r.room.building)) return false;
     return true;
   }),[requests,status,building,q]);
 
