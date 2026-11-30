@@ -3,6 +3,7 @@ import { ROOMS, upcomingEvents } from '../data/mock.js';
 import Pill from '../components/Pill.jsx';
 import WeekCalendar, { CalendarLegend, startOfWeek, addDays, dayKey } from '../components/WeekCalendar.jsx';
 import { live25Schedule } from '../api.js';
+import { roomMatches } from '../roomSearch.js';
 import { useRoomWeek } from '../calendarData.js';
 
 const ALL = "All buildings";
@@ -31,7 +32,7 @@ export default function RoomsAdmin({ rooms, requests = [], loading = false, onVi
   const filtered = useMemo(() => roomList.filter(r =>
     (building === ALL || r.building === building) &&
     (bookable === "all" || (bookable === "closed") === !!r.closed) &&
-    (!q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()) || r.building.toLowerCase().includes(q.trim().toLowerCase()))
+    roomMatches(q, r.name, r.building)
   ), [roomList, building, bookable, q]);
   const filtersActive = !!q.trim() || building !== ALL || bookable !== "all";
 
