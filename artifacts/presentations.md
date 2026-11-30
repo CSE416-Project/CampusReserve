@@ -9,3 +9,7 @@ Below are the links to presentations created for this project.
 - M3 Presentation: https://docs.google.com/presentation/d/11EONtGCai_goDHEVlV6MHkcG9tthqIy4B1BD_RC52Pk/edit?slide=id.h32952e912d07d104_1_0#slide=id.h32952e912d07d104_1_0
 
 - M4 Presentation: https://docs.google.com/presentation/d/1DO47JRkPF_gJgUeszkAgMpXPApf9jNVoXNsvo1A3ToM/edit?slide=id.h58cb27b75e762ada_0_0#slide=id.h58cb27b75e762ada_0_0
+
+- M5 Presentation: https://docs.google.com/presentation/d/1ABNm6mj9Wvj5kON9w34ybyIJTZzV9QiFAwPlaUcxj6w/edit?usp=sharing
+
+- M6 Presentation: https://docs.google.com/presentation/d/17cHUxp_iB4V741ZkSvmAaaIM-7QRTAwPQ8_gS_lrCDM/edit?slide=id.h20b633e7765274ae_4_0#slide=id.h20b633e7765274ae_4_0
