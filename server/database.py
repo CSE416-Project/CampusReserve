@@ -32,13 +32,18 @@ DATABASE_URL = os.environ.get(
 _TRANSACTION_POOLER = ":6543" in DATABASE_URL
 _connect_args = {"prepare_threshold": None} if _TRANSACTION_POOLER else {}
 
-# Pool size. With the transaction pooler, idle app connections don't use up
-# Supabase's small client limit, so the app can keep more of them. On the
-# session pooler (port 5432) Supabase allows only 15 clients, so stay within that.
-if _TRANSACTION_POOLER:
-    _pool = {"pool_size": 10, "max_overflow": 20}
-else:
-    _pool = {"pool_size": 5, "max_overflow": 10}
+# Pool size. Even on the transaction pooler (port 6543), every app connection
+# that is inside a transaction holds one of Supabase's real server connections,
+# and Supabase only has a small number of those (its "Pool Size", 15 on small
+# plans). If the app opens more than that, the extra requests wait inside
+# Supabase for up to 60 s and then fail with ECHECKOUTTIMEOUT. So keep the app's
+# total (pool_size + max_overflow) below Supabase's Pool Size, with room left
+# for the waitlist job, analytics flush, and anyone running the app locally.
+# Override on Render with DB_POOL_SIZE / DB_MAX_OVERFLOW if you raise Supabase's.
+_pool = {
+    "pool_size": int(os.environ.get("DB_POOL_SIZE", "5")),
+    "max_overflow": int(os.environ.get("DB_MAX_OVERFLOW", "5")),
+}
 
 engine = create_engine(
     DATABASE_URL,
