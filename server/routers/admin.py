@@ -73,20 +73,24 @@ async def review_queue(
             q = q.filter(Request.organization_id == as_uuid(organization_id, "organization"))
         return page.query(q.order_by(Request.created_at, Request.id), response).all()
 
+    check_pending = include_check and status_ == RequestStatus.PENDING
+
     def load_out():
         reqs = load()
-        out = [(req, request_out(req)) for req in reqs]
+        # Read everything we need now: after the commit below, the request objects
+        # may be expired, and touching them would run one more query per request.
+        rows = [(request_out(req),
+                 dict(room=req.room, space_id=req.room.external_ref, window=booking.window_of(req),
+                      attendance=req.expected_attendance, exclude_id=req.id) if check_pending else None)
+                for req in reqs]
         db.commit()   # done with the database for now: don't hold a connection while 25Live answers
-        return out
+        return rows
 
     items = []
-    for req, out in await run_in_threadpool(load_out):
+    for out, check_args in await run_in_threadpool(load_out):
         check = None
-        if include_check and req.status == RequestStatus.PENDING:
-            result = await check_booking(db, room=req.room, space_id=req.room.external_ref,
-                                         window=booking.window_of(req),
-                                         attendance=req.expected_attendance, is_admin=True,
-                                         exclude_id=req.id)
+        if check_args is not None:
+            result = await check_booking(db, is_admin=True, **check_args)
             await run_in_threadpool(db.commit)   # give the connection back before the next 25Live wait
             check = CheckOut(**result.to_dict())
         items.append(QueueItem(request=out, check=check))
