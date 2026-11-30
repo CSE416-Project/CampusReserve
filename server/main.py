@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from database import get_db
 from routers import admin, analytics, auth, me, forum, messages, notifications, organizations, requests, room_comments, rooms, waitlist
-from services import live25
+from services import busy, live25
 from services.request_flow import run_waitlist_loop
 from services.usage import UsageMiddleware, flush, flush_loop
 
@@ -36,6 +36,10 @@ app = FastAPI(title="CampusReserve", lifespan=lifespan)
 # Counts which features signed-in users use (services/usage.py). Added before
 # CORS so CORS stays the outermost layer.
 app.add_middleware(UsageMiddleware)
+
+# The "waiting room" (services/busy.py): when every database connection is busy,
+# answer 503 "busy" so the frontend waits and retries, instead of a 500 error.
+busy.install(app)
 
 # ADDED: without this, the browser blocks any request the React frontend
 # (Vite, localhost:5173) tries to make to this API (localhost:8000) -- a

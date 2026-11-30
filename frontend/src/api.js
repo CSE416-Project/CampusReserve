@@ -26,22 +26,59 @@ function errorMessage(data, status) {
 
 // withTotal: true returns { items, total } instead of just the data. `total` comes from the
 // server's X-Total-Count header (set by paginated endpoints: ?limit=&offset=).
+// ---- waiting room -------------------------------------------------------
+// When every database connection is busy, the server answers 503 with code "busy"
+// (server/services/busy.py). Instead of showing an error, call() waits and tries
+// again, and components/WaitingRoom.jsx shows "You're in line" while it does.
+const WAIT_LIMIT_MS = 2 * 60 * 1000;   // give up after waiting 2 minutes
+let waitingCount = 0;
+const busyListeners = new Set();
+// fn(true) when a request starts waiting in line, fn(false) when none are. Returns an unsubscribe.
+export function onBusyChange(fn) {
+  busyListeners.add(fn);
+  fn(waitingCount > 0);
+  return () => busyListeners.delete(fn);
+}
+function changeWaiting(delta) {
+  const was = waitingCount > 0;
+  waitingCount += delta;
+  if (was !== (waitingCount > 0)) busyListeners.forEach(f => f(waitingCount > 0));
+}
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 async function call(path, { method = "GET", json, form, withTotal = false } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   let body;
   if (json !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(json); }
   if (form) { headers["Content-Type"] = "application/x-www-form-urlencoded"; body = new URLSearchParams(form).toString(); }
-  let res;
-  try { res = await fetch(BASE + path, { method, headers, body }); }
-  catch { throw new Error("Can't reach the server. Is it running on " + BASE + "?"); }
-  if (res.status === 204) return null;
-  let data = null;
-  try { data = await res.json(); } catch { /* no body */ }
+  const started = Date.now();
+  let res, data, tries = 0, inLine = false;
+  try {
+    for (;;) {
+      try { res = await fetch(BASE + path, { method, headers, body }); }
+      catch { throw new Error("Can't reach the server. Is it running on " + BASE + "?"); }
+      if (res.status === 204) return null;
+      data = null;
+      try { data = await res.json(); } catch { /* no body */ }
+      const busy = res.status === 503 && data && data.detail && data.detail.code === "busy";
+      if (!busy) break;
+      if (Date.now() - started > WAIT_LIMIT_MS) {
+        throw new Error("CampusReserve is still very busy. Please try again in a few minutes.");
+      }
+      if (!inLine) { inLine = true; changeWaiting(1); }
+      // Wait a little longer each time, plus a random bit so everyone in line doesn't retry at once.
+      const wait = (Number(data.detail.retry_after) || 2) * 1000 * Math.min(1 + tries * 0.5, 4);
+      await sleep(wait + Math.random() * 1000);
+      tries++;
+    }
+  } finally {
+    if (inLine) changeWaiting(-1);
+  }
   if (!res.ok) {
     if (res.status === 401 && token && path !== "/auth/token") setToken(null);
     const err = new Error(errorMessage(data, res.status));
-    err.code = data && data.detail && data.detail.code;   // e.g. "email_not_verified"
+    err.code = data && data.detail && data.detail.code;   // e.g. "email_not_verified", "busy_saved"
     throw err;
   }
   if (withTotal) {
@@ -142,7 +179,8 @@ export const deleteRoomComment = (id, commentId) =>
 
 // ---- requests ---------------------------------------------------------
 export const myRequests = () => call("/requests/mine");
-export const adminRequests = status => call(`/admin/requests?status=${status}&limit=200`).then(items => items.map(i => i.request));
+// include_check=false: skip the server's per-request 25Live re-check (slow, and the list doesn't show it).
+export const adminRequests = status => call(`/admin/requests?status=${status}&limit=200&include_check=false`).then(items => items.map(i => i.request));
 export const createRequest = body => call("/requests", { method: "POST", json: body });
 export const approve = id => call(`/requests/${id}/approve`, { method: "POST", json: {} });
 export const cancelRequest = id => call(`/requests/${id}/cancel`, { method: "POST", json: {} });

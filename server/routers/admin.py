@@ -51,6 +51,9 @@ async def review_queue(
     room_id: str | None = None,
     organization_id: str | None = None,
     page: Page = Depends(paged(default_limit=50, max_limit=200)),
+    include_check: bool = Query(True, description=(
+        "Re-check each pending request against 25Live and our bookings. Slow (a 25Live "
+        "lookup per request): pass false when you only need the list, e.g. when polling.")),
     db: Session = Depends(get_db),
     user: User = Security(get_current_user, scopes=["handle:requests"]),
 ):
@@ -70,16 +73,27 @@ async def review_queue(
             q = q.filter(Request.organization_id == as_uuid(organization_id, "organization"))
         return page.query(q.order_by(Request.created_at, Request.id), response).all()
 
+    check_pending = include_check and status_ == RequestStatus.PENDING
+
+    def load_out():
+        reqs = load()
+        # Read everything we need now: after the commit below, the request objects
+        # may be expired, and touching them would run one more query per request.
+        rows = [(request_out(req),
+                 dict(room=req.room, space_id=req.room.external_ref, window=booking.window_of(req),
+                      attendance=req.expected_attendance, exclude_id=req.id) if check_pending else None)
+                for req in reqs]
+        db.commit()   # done with the database for now: don't hold a connection while 25Live answers
+        return rows
+
     items = []
-    for req in await run_in_threadpool(load):
+    for out, check_args in await run_in_threadpool(load_out):
         check = None
-        if req.status == RequestStatus.PENDING:
-            result = await check_booking(db, room=req.room, space_id=req.room.external_ref,
-                                         window=booking.window_of(req),
-                                         attendance=req.expected_attendance, is_admin=True,
-                                         exclude_id=req.id)
+        if check_args is not None:
+            result = await check_booking(db, is_admin=True, **check_args)
+            await run_in_threadpool(db.commit)   # give the connection back before the next 25Live wait
             check = CheckOut(**result.to_dict())
-        items.append(QueueItem(request=await run_in_threadpool(request_out, req), check=check))
+        items.append(QueueItem(request=out, check=check))
     return items
 
 
@@ -305,7 +319,12 @@ def _csv_filename() -> str:
 async def refresh_uploads(db: Session) -> bool:
     """Look in 25Live for approved bookings we haven't found there yet, and mark the ones
     it has as synced. Returns False if 25Live couldn't be read (nothing is changed then)."""
-    probes = await run_in_threadpool(live25_csv.unchecked, db)
+    def load():
+        found = live25_csv.unchecked(db)
+        db.commit()   # don't hold a database connection while 25Live answers
+        return found
+
+    probes = await run_in_threadpool(load)
     if not probes:
         return True
     try:

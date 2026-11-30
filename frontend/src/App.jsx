@@ -342,7 +342,14 @@ export default function App() {
       ...(page==="forum" ? [{ every: 15000, run: loadForum }] : []),
       ...(activeRoom ? [{ every: 10000, run: () => loadWaitlist(activeRoom) }] : []),
     ];
-    const guard = f => () => { if (!document.hidden) f(); };
+    // Skip a run while the tab is hidden, or while the previous run of the same job is still
+    // waiting on the server: a slow response must not pile up repeat requests behind it.
+    const busy = new Set();
+    const guard = f => () => {
+      if (document.hidden || busy.has(f)) return;
+      busy.add(f);
+      Promise.resolve().then(f).catch(() => {}).finally(() => busy.delete(f));
+    };
     const timers = jobs.map(j => setInterval(guard(j.run), j.every));
     const onVisible = () => jobs.forEach(j => guard(j.run)());
     document.addEventListener("visibilitychange", onVisible);
