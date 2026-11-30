@@ -856,9 +856,12 @@ async def live25_schedule(
 @router.get("/{room_id}/parts", response_model=RoomParts)
 async def room_parts(
     room_id: str,
+    db: Session = Depends(get_db),   # the same session the login check used
     current_user: User = Security(get_current_user, scopes=["read:rooms"]),
 ):
     """The parts a room divides into (a lobby's tables) and the whole it belongs to, from 25Live."""
+    # The login check above used a database connection; give it back before waiting on 25Live.
+    await run_in_threadpool(_done_with_db, db)
     if not room_id.isdigit():
         return RoomParts()
     try:
