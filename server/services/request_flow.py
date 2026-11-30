@@ -104,6 +104,9 @@ async def promote_waitlisted(db: Session) -> int:
                                      window=w, attendance=req.expected_attendance,
                                      is_admin=True, exclude_id=req.id, strict=True)
         if not result.ok:
+            # Give the connection back before the next 25Live check, so a long pass
+            # over many waitlisted requests doesn't hold one the whole time.
+            await run_in_threadpool(db.commit)
             continue
         await run_in_threadpool(promote_from_waitlist, db, req)
         await run_in_threadpool(db.commit)
