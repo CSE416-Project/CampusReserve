@@ -5,6 +5,7 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import Feature from '../components/Feature.jsx';
 import RoomPhoto from '../components/RoomPhoto.jsx';
 import { LIVE, availableSlots } from '../api.js';
+import { roomMatches } from '../roomSearch.js';
 import MultiDayPicker from '../components/MultiDayPicker.jsx';
 import TimeWindowsEditor from '../components/TimeWindowsEditor.jsx';
 import { MAX_SLOTS, buildSlots, dayKey, fmtDay, fmtWindow, prefillFor } from '../availability.js';
@@ -75,7 +76,7 @@ export default function FindSpace({ onView, onBook, rooms = [], loading = false 
   const shownFeatures = allFeatures.filter(f => f.toLowerCase().includes(fq.toLowerCase()));
 
   const filtered = useMemo(()=>rooms.filter(r=>{
-    if (q && !`${r.name} ${r.building}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (!roomMatches(q, r.name, r.building)) return false;
     if (building!==ALL_BUILDINGS && norm(r.building)!==norm(building)) return false;
     if (type!==ANY_TYPE && norm(r.type)!==norm(type)) return false;
     if (minCap && r.cap < minCap) return false;
